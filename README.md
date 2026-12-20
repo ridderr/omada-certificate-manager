@@ -37,8 +37,6 @@ The public release has **no hardcoded personal hostname, OID or certificate path
 
 Find your OID from the path of a request made by your own authenticated controller web interface; do not use another installation's value. The default configuration path is `~/.config/omada/.env`; override it with `OMADA_ENV_FILE=/absolute/path/to/.env` if necessary. The file must have mode `0600`.
 
-**Before publishing:** never commit real credentials, private keys, certificate material, logs or session tokens. Review Git history as well as current files.
-
 ## Install (example paths)
 
 The commands below assume Linux user `pi` and the script at `/home/pi/bin/omada-upload.py`. Adapt paths/user to your installation.
