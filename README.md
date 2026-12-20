@@ -144,10 +144,15 @@ The example timer runs daily at 01:05 local time. It checks for a changed certif
 ## Verified result
 
 On 20 December 2026, the original v2.4 installation successfully uploaded and activated a renewed certificate. The live TLS SHA-256 fingerprint matched the local certificate, and the systemd service subsequently detected identical certificates without re-uploading. This is a single-installation test, not a compatibility certification.
+The release v2.5 has later been successful tested and therefor released for other.
 
 ## Release notes
 
 v2.5 moves installation-specific settings to a protected `.env` file. The certificate upload, PATCH and verification flow is derived from the successfully tested v2.4. The v2.5 release has passed syntax and CLI checks, **not a live controller test**. Verify on your own hardware before unattended operation.
+
+## Improvements
+
+Some messages are still in Dutch, I have to translated these to English in another release (once).
 
 ## References
 
