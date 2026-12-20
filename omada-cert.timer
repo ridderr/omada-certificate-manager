@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Omada certificate synchronization
+
+[Timer]
+OnCalendar=*-*-* 01:05:00
+Persistent=true
+Unit=omada-cert.service
+
+[Install]
+WantedBy=timers.target

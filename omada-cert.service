@@ -1,0 +1,11 @@
+[Unit]
+Description=Omada OC200 HTTPS certificate synchronization
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/bin
+Environment=OMADA_ENV_FILE=/home/pi/.config/omada/.env
+ExecStart=/home/pi/.venv/omada/bin/python /home/pi/bin/omada-upload.py
