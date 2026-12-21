@@ -1,4 +1,4 @@
-# Omada OC200 Certificate Manager (v2.5)
+# Omada OC200 Certificate Manager (v2.6)
 
 Automate deployment of an existing Let's Encrypt PEM certificate and private key to a TP-Link Omada OC200 controller using its **internal Web API v2**. Developed and successfully tested on one OC200 installation in December 2026. **Unofficial, community-maintained integration; not a supported public TP-Link API.** Firmware and controller versions may change behavior.
 
@@ -22,7 +22,7 @@ Automate deployment of an existing Let's Encrypt PEM certificate and private key
 - Omada local-account credentials authorized to manage controller settings.
 - A compatible Omada controller API. **Only the original v2.4 code on one OC200 configuration has been verified; v2.5 packaging has not been tested on a live controller; other hardware, firmware and controller versions are untested.**
 
-## Configure (v2.5)
+## Configure (v2.6)
 
 The public release has **no hardcoded personal hostname, OID or certificate paths**. Copy `.env.example` to `~/.config/omada/.env` and edit the following values:
 
@@ -152,7 +152,11 @@ v2.5 moves installation-specific settings to a protected `.env` file. The certif
 
 ## Improvements
 
-Some messages are still in Dutch, I have to translated these to English in another release (once).
+none
+
+## Implemented Improvements
+
+V2.6 - Some messages are still in Dutch, I have to translated these to English in another release (once).
 
 ## References
 
