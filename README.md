@@ -20,9 +20,9 @@ Automate deployment of an existing Let's Encrypt PEM certificate and private key
 - Valid Let's Encrypt or other PEM certificate (`fullchain.pem`) and corresponding private key (`privkey.pem`) available **on the host**. Certbot may run in Docker, but host paths must be accessible.
 - Reachable controller HTTPS hostname on port 443, with working DNS and a trusted current certificate. TLS verification is **enabled**.
 - Omada local-account credentials authorized to manage controller settings.
-- A compatible Omada controller API. **Only the original v2.4 code on one OC200 configuration has been verified; v2.5 packaging has not been tested on a live controller; other hardware, firmware and controller versions are untested.**
+- A compatible Omada controller API.
 
-## Configure (v2.6)
+## Configure
 
 The public release has **no hardcoded personal hostname, OID or certificate paths**. Copy `.env.example` to `~/.config/omada/.env` and edit the following values:
 
