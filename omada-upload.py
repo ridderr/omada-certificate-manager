@@ -228,7 +228,7 @@ def main():
     # Even if the fingerprints match, check enable on the controller.
     with API(cfg, base) as api:
         before = api.settings()
-        log_cert('VOOR', before.get('certificate',{}))
+        log_cert('BEFORE', before.get('certificate',{}))
         if before.get('certificate',{}).get('enable') is not True:
             raise Failure('Certificate configuration is disabled; please restore it manually first')
         if same and not args.force and not args.dry_run:
