@@ -54,7 +54,7 @@ class Failure(RuntimeError):
 def openssl(*args, data):
     p = subprocess.run(['/usr/bin/openssl', *args], input=data, capture_output=True, timeout=20)
     if p.returncode:
-        raise Failure('OpenSSL-validatie mislukt')
+        raise Failure('OpenSSL validation failed')
     return p.stdout
 
 def expiration(data, fmt='PEM'):
@@ -65,15 +65,15 @@ def local_material(host, cert_path, key_path):
     cert = cert_path.read_bytes()
     p = subprocess.run(['/usr/bin/sudo', '-n', '/usr/bin/cat', str(key_path)], capture_output=True, timeout=15)
     if p.returncode or not p.stdout.startswith(b'-----BEGIN ') or b'PRIVATE KEY-----' not in p.stdout:
-        raise Failure('Private key niet leesbaar')
+        raise Failure('Private key not readable')
     key = p.stdout
     if openssl('x509', '-pubkey', '-noout', data=cert) != openssl('pkey', '-pubout', data=key):
-        raise Failure('Certificaat en private key komen niet overeen')
+        raise Failure('Certificate and private key do not match')
     check = openssl('x509', '-checkhost', host, '-noout', data=cert).decode()
     if 'does match certificate' not in check or 'does NOT match' in check:
-        raise Failure('Certificaat hoort niet bij hostnaam')
+        raise Failure('Certificate does not match hostname')
     if expiration(cert) <= datetime.now(timezone.utc):
-        raise Failure('Lokaal certificaat verlopen')
+        raise Failure('Local certificate expired')
     return cert, key, hashlib.sha256(openssl('x509', '-outform', 'DER', data=cert)).hexdigest()
 
 def remote(host):
@@ -88,10 +88,10 @@ def compare_other(before, after):
     b = {k:v for k,v in after.items() if k != 'certificate'}
     if a != b:
         differences = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-        raise Failure('Overige controllerinstellingen gewijzigd: ' + ', '.join(differences))
+        raise Failure('Other controller settings changed: ' + ', '.join(differences))
     for k in sorted(a):
         LOG.debug('[VERIFY] controller.%s: OK', k)
-    LOG.info('OK: Overige controllerinstellingen ongewijzigd')
+    LOG.info('OK: Other controller settings unchanged')
 
 class API:
     def __init__(self, cfg, base):
@@ -114,9 +114,9 @@ class API:
                 raise Failure(f'HTTP {r.status_code} bij {method} {route}')
             body = r.json()
         except (requests.RequestException, ValueError) as exc:
-            raise Failure(f'API-verbinding mislukt ({type(exc).__name__})') from None
+            raise Failure(f'API connection failed ({type(exc).__name__})') from None
         if body.get('errorCode') != 0:
-            raise Failure(f'Omada foutcode {body.get("errorCode")} bij {route}')
+            raise Failure(f'Omada error code {body.get("errorCode")} at {route}')
         return body.get('result') or {}
     def __enter__(self):
         try:
@@ -132,7 +132,7 @@ class API:
                 self.call('POST', '/logout')
                 LOG.info('OK: Logout')
         except Exception:
-            LOG.warning('Logout niet bevestigd')
+            LOG.warning('Logout not confirmed')
         finally:
             self.session.close()
             self.token = None
@@ -143,18 +143,18 @@ class API:
             'file':(filename, io.BytesIO(content), 'application/octet-stream'),
             'data':(None, json.dumps({namefield:filename}))})
         if not isinstance(result.get(idfield), str) or not result[idfield].strip() or result.get(namefield) != filename:
-            raise Failure('Ongeldig uploadantwoord')
+            raise Failure('Invalid upload response')
         LOG.debug('[UPLOAD] %s=%s %s=%s', idfield, result[idfield], namefield, filename)
         return result
 
 def log_cert(stage, cert):
     for k in (*FILE_FIELDS, 'cerType', 'enable'):
         LOG.debug('[%s] certificate.%s=%r', stage, k, cert.get(k))
-    LOG.debug('[%s] veldnamen=%s', stage, ','.join(sorted(cert)))
+    LOG.debug('[%s] fieldnames=%s', stage, ','.join(sorted(cert)))
 
 def make_patch(current, cert_result, key_result):
     if any(k not in current for k in PATCH_FIELDS):
-        raise Failure('Controllerinstellingen incompleet')
+        raise Failure('Controller settings incomplete')
     old = current['certificate']
     if not isinstance(old, dict) or old.get('cerType') != 'PEM':
         raise Failure('Onverwacht certificaatformaat')
@@ -162,13 +162,13 @@ def make_patch(current, cert_result, key_result):
     changes = {'cerId':cert_result['cerId'],'cerName':cert_result['cerName'],
                'keyId':key_result['keyId'],'keyName':key_result['keyName']}
     if any(not isinstance(v,str) or not v.strip() for v in changes.values()):
-        raise Failure('Ongeldige certificaat-ID of naam')
+        raise Failure('Invalid certificate ID or name')
     patch['certificate'].update(changes)
     patch['certificate']['enable'] = True
     if any(patch[k] != current[k] for k in PATCH_FIELDS if k != 'certificate'):
-        raise Failure('Onbedoelde wijziging buiten certificaat')
+        raise Failure('Unintended change outside the scope of the certificate')
     if any(patch['certificate'][k] != old[k] for k in old if k not in (*FILE_FIELDS,'enable')):
-        raise Failure('Onbedoelde wijziging certificaatveld')
+        raise Failure('Unintended change to a certificate field')
     log_cert('PATCH', patch['certificate'])
     return patch
 
@@ -178,29 +178,29 @@ def verify_after(api, before, patch, expected_hash, host):
     actual, expected = after.get('certificate',{}), patch['certificate']
     log_cert('NA PATCH', actual)
     for k in (*FILE_FIELDS,'enable','cerType'):
-        LOG.debug('[VERIFY] %s verwacht=%r actueel=%r', k, expected.get(k), actual.get(k))
+        LOG.debug('[VERIFY] %s expected=%r actual=%r', k, expected.get(k), actual.get(k))
     for k in ('enable','cerType','cerName','keyName'):
         if actual.get(k) != expected.get(k):
-            raise Failure(f'Certificaatveld niet correct: {k}')
+            raise Failure(f'Certificate field is incorrect: {k}')
     for k in ('cerId','keyId'):
         if not isinstance(actual.get(k),str) or not actual[k].strip():
-            raise Failure(f'Certificaat-ID ontbreekt: {k}')
+            raise Failure(f'Certificate ID missing: {k}')
         if actual[k] != expected.get(k):
-            LOG.warning('%s is door Omada gewijzigd: verwacht=%s actueel=%s', k, expected.get(k), actual[k])
+            LOG.warning('%s has been modified by Omada: expected=%s, actual=%s', k, expected.get(k), actual[k])
     for attempt in range(6):
         try:
             observed, _ = remote(host)
-            LOG.debug('[VERIFY] HTTPS SHA256 verwacht=%s actueel=%s', expected_hash, observed)
+            LOG.debug('[VERIFY] HTTPS SHA256 expected=%s actual=%s', expected_hash, observed)
             if observed == expected_hash:
-                LOG.info('SUCCESS: HTTPS en controllerinstellingen gecontroleerd')
+                LOG.info('SUCCESS: HTTPS and controller settings verified')
                 return
         except (OSError, ssl.SSLError, Failure):
-            LOG.warning('HTTPS-controle poging %d mislukt', attempt+1)
+            LOG.warning('HTTPS check attempt %d failed', attempt+1)
         time.sleep(5)
-    raise Failure('HTTPS niet bevestigd; handmatige controle nodig')
+    raise Failure('HTTPS not confirmed; manual check required')
 
 def main():
-    p = argparse.ArgumentParser(description='Omada Certificate Manager v2.5')
+    p = argparse.ArgumentParser(description='Omada Certificate Manager v2.6')
     modes = p.add_mutually_exclusive_group()
     modes.add_argument('--check', action='store_true')
     modes.add_argument('--dry-run', action='store_true')
@@ -208,46 +208,46 @@ def main():
     p.add_argument('--verbose', action='store_true')
     args = p.parse_args()
     if args.force and (args.check or args.dry_run):
-        p.error('--force kan niet samen met --check of --dry-run')
+        p.error('--force cannot be used together with --check or --dry-run')
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
         format='%(asctime)s %(levelname)s %(message)s',datefmt='%Y-%m-%d %H:%M:%S',stream=sys.stdout)
     logging.getLogger('urllib3').setLevel(logging.WARNING)
     logging.getLogger('requests').setLevel(logging.WARNING)
-    LOG.info('START Omada Certificate Manager v2.5')
+    LOG.info('START Omada Certificate Manager v2.6')
     cfg, host, oid, cert_path, key_path = configuration()
     base = f'https://{host}/{oid}/api/v2'
     cert, key, local_hash = local_material(host, cert_path, key_path)
-    LOG.info('OK: Certificaat geldig en private key komen overeen')
+    LOG.info('OK: Certificate is valid and private key matches')
     old_hash, old_expiry = remote(host)
     same = local_hash == old_hash
     LOG.debug('[CHECK] lokaal SHA256=%s OC200 SHA256=%s',local_hash,old_hash)
-    LOG.info('SUCCESS: Certificaten identiek' if same else 'UPDATE NODIG: Certificaten verschillen')
+    LOG.info('SUCCESS: Certificates identical' if same else 'UPDATE REQUIRED: Certificates differ')
     if args.check:
-        LOG.info('EINDE: Alleen controle')
+        LOG.info('END: Check only')
         return 0
     # Even if the fingerprints match, check enable on the controller.
     with API(cfg, base) as api:
         before = api.settings()
         log_cert('VOOR', before.get('certificate',{}))
         if before.get('certificate',{}).get('enable') is not True:
-            raise Failure('Certificaatconfiguratie is uitgeschakeld; herstel eerst handmatig')
+            raise Failure('Certificate configuration is disabled; please restore it manually first')
         if same and not args.force and not args.dry_run:
-            LOG.info('EINDE: Geen update nodig')
+            LOG.info('END: No update required')
             return 0
         if not args.force and not args.dry_run and expiration(cert) <= old_expiry:
-            raise Failure('Lokaal certificaat is niet nieuwer')
+            raise Failure('Local certificate is not newer')
         if args.dry_run:
             current = before
             cert_result = {'cerId':'TEST-CERT-ID','cerName':cert_path.name}
             key_result = {'keyId':'TEST-KEY-ID','keyName':key_path.name}
-            LOG.info('DRY RUN: Uploads gesimuleerd')
+            LOG.info('DRY RUN: Uploads simulated')
         else:
             if remote(host)[0] != old_hash or api.settings() != before:
-                raise Failure('Controller gewijzigd voor upload')
+                raise Failure('Controller modified for upload')
             cert_result = api.upload('/files/controller/certificate',cert_path.name,cert,'cerName','cerId')
-            LOG.info('OK: Certificaat geupload')
+            LOG.info('OK: Certificate uploaded')
             key_result = api.upload('/files/controller/key',key_path.name,key,'keyName','keyId')
-            LOG.info('OK: Private key geupload')
+            LOG.info('OK: Private key uploaded')
             current = api.settings()
             log_cert('NA UPLOAD',current.get('certificate',{}))
             compare_other(before,current)
@@ -255,29 +255,29 @@ def main():
             expected = {'cerId':cert_result['cerId'],'cerName':cert_result['cerName'],
                         'keyId':key_result['keyId'],'keyName':key_result['keyName']}
             if any(actual.get(k) != v for k,v in expected.items()):
-                raise Failure('Upload-ID of naam wijkt af; PATCH gestopt')
+                raise Failure('Upload ID or name does not match; PATCH aborted')
             if actual.get('cerType') != 'PEM' or actual.get('enable') is not False:
-                raise Failure('Onverwachte certificaatstatus na upload; PATCH gestopt')
+                raise Failure('Unexpected certificate status after upload; PATCH halted')
             removed = set(before['certificate']) - set(actual)
             added = set(actual) - set(before['certificate'])
-            LOG.debug('[VERIFY] verdwenen=%s toegevoegd=%s',sorted(removed),sorted(added))
+            LOG.debug('[VERIFY] removed=%s added=%s',sorted(removed),sorted(added))
             if added or removed - {'keyPassword'}:
-                raise Failure('Onverwachte certificaatstructuur; PATCH gestopt')
+                raise Failure('Unexpected certificate structure; PATCH aborted')
             for k in set(actual) & set(before['certificate']):
                 if k not in (*FILE_FIELDS,'enable') and actual[k] != before['certificate'][k]:
-                    raise Failure(f'Onverwachte certificaatwijziging: {k}')
-            LOG.info('OK: Uploadwijzigingen gecontroleerd')
+                    raise Failure(f'Unexpected certificate change: {k}')
+            LOG.info('OK: Upload changes verified')
         patch = make_patch(current,cert_result,key_result)
-        LOG.info('OK: PATCH voorbereid met enable=True')
+        LOG.info('OK: PATCH prepared with enable=True')
         if args.dry_run:
-            LOG.info('EINDE DRY RUN: Geen PATCH of herstart')
+            LOG.info('END OF DRY RUN: No PATCH or restart')
             return 0
         if api.settings() != current:
-            raise Failure('Instellingen gewijzigd voor PATCH')
+            raise Failure('Settings changed for PATCH')
         api.call('PATCH','/controller/setting',payload=patch)
-        LOG.info('OK: PATCH geaccepteerd')
+        LOG.info('OK: PATCH accepted')
         verify_after(api,before,patch,local_hash,host)
-    LOG.info('EINDE: Succesvol')
+    LOG.info('END: Successful')
     return 0
 
 if __name__ == '__main__':
