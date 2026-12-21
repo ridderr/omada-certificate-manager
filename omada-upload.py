@@ -284,5 +284,5 @@ if __name__ == '__main__':
     try:
         sys.exit(main())
     except (Failure,OSError,ssl.SSLError,subprocess.SubprocessError,KeyError,ValueError) as exc:
-        LOG.error('FOUT: %s',exc)
+        LOG.error('ERROR: %s',exc)
         sys.exit(1)
