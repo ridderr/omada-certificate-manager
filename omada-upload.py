@@ -176,7 +176,7 @@ def verify_after(api, before, patch, expected_hash, host):
     after = api.settings()
     compare_other(before, after)
     actual, expected = after.get('certificate',{}), patch['certificate']
-    log_cert('NA PATCH', actual)
+    log_cert('AFTER PATCH', actual)
     for k in (*FILE_FIELDS,'enable','cerType'):
         LOG.debug('[VERIFY] %s expected=%r actual=%r', k, expected.get(k), actual.get(k))
     for k in ('enable','cerType','cerName','keyName'):
